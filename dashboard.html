@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Order analytics dashboard</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --page: #0b1220;
+      --panel: #111c2d;
+      --panel-raised: #152238;
+      --line: #26364e;
+      --text: #edf4ff;
+      --muted: #91a2ba;
+      --accent: #55d6be;
+      --blue: #70a7ff;
+      --orange: #ffb86b;
+      --red: #ff7b88;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: radial-gradient(ellipse at 50% -20%, #1b3150 0, var(--page) 52%);
+      color: var(--text);
+      font: 14px/1.5 "Segoe UI", system-ui, sans-serif;
+      min-height: 100vh;
+    }
+
+    button, input, select { font: inherit; }
+    button, select, input[type="date"] {
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: var(--panel-raised);
+      color: var(--text);
+      padding: 9px 11px;
+    }
+
+    button { cursor: pointer; }
+    button:hover { border-color: var(--accent); }
+    button:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .shell { max-width: 1440px; margin: 0 auto; padding: 34px 32px 48px; }
+    .topbar, .heading, .filters, .panel-heading, .table-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 750;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+    }
+
+    .heading { margin: 22px 0 24px; align-items: flex-end; }
+    h1 { margin: 0; font-size: clamp(28px, 4vw, 40px); letter-spacing: -.04em; line-height: 1.1; }
+    h2 { margin: 0; font-size: 15px; font-weight: 650; }
+    .subtitle, .muted, .chart-note { color: var(--muted); }
+    .subtitle { margin: 9px 0 0; }
+    .load-group { display: flex; align-items: center; gap: 10px; }
+    #load-status { color: var(--muted); font-size: 12px; }
+    .primary { background: var(--accent); border-color: var(--accent); color: #06231f; font-weight: 700; }
+    .primary:hover { background: #75e4ce; }
+    .filters {
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      margin-bottom: 18px;
+      padding: 14px;
+      background: rgba(17, 28, 45, .78);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+    }
+
+    .filter { display: grid; gap: 5px; }
+    .filter label { color: var(--muted); font-size: 11px; font-weight: 650; }
+    .filter select, .filter input { min-width: 145px; }
+    .filter.date input { min-width: 145px; }
+    .reset { margin-left: auto; }
+    .grid { display: grid; gap: 16px; }
+    .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 16px; }
+    .charts { grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); margin-bottom: 16px; }
+    .lower { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 16px; }
+    .panel, .kpi {
+      background: linear-gradient(145deg, rgba(21, 34, 56, .96), rgba(17, 28, 45, .96));
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, .13);
+    }
+
+    .kpi { padding: 18px 20px; min-height: 112px; }
+    .kpi-label { color: var(--muted); font-size: 12px; }
+    .kpi-value { margin-top: 8px; font-size: clamp(22px, 3vw, 30px); font-weight: 720; letter-spacing: -.035em; }
+    .kpi-foot { color: var(--muted); font-size: 11px; margin-top: 2px; }
+    .panel { padding: 18px 20px 14px; min-width: 0; }
+    .panel-heading { margin-bottom: 8px; }
+    .chart-note { font-size: 11px; }
+    canvas { display: block; width: 100%; }
+    #revenue-chart { height: 265px; }
+    #status-chart { height: 265px; }
+    #category-chart, #city-chart { height: 235px; }
+    .table-panel { padding-bottom: 0; }
+    .table-heading { padding-bottom: 14px; }
+    .search { width: min(250px, 45vw); }
+    .table-wrap { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; white-space: nowrap; }
+    th, td { border-top: 1px solid var(--line); padding: 11px 12px; text-align: left; }
+    th { color: var(--muted); font-size: 10px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; }
+    td { font-size: 12px; }
+    td.amount { text-align: right; font-variant-numeric: tabular-nums; }
+    .status-pill { display: inline-block; border-radius: 999px; padding: 3px 8px; background: #203d4a; color: #8de7d5; font-size: 10px; }
+    .empty { color: var(--muted); padding: 28px 12px; text-align: center; }
+    .footer { color: var(--muted); font-size: 11px; margin-top: 13px; }
+    #csv-file { display: none; }
+
+    @media (max-width: 900px) {
+      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .charts, .lower { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 560px) {
+      .shell { padding: 24px 14px 34px; }
+      .heading { align-items: flex-start; flex-direction: column; }
+      .load-group { width: 100%; justify-content: space-between; }
+      .reset { margin-left: 0; }
+      .kpi { padding: 15px; min-height: 100px; }
+      .panel { padding: 15px 13px 12px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <div class="topbar">
+      <div class="brand">Commerce intelligence</div>
+      <div id="record-count" class="muted">Loading order data…</div>
+    </div>
+
+    <header class="heading">
+      <div>
+        <h1>Order analytics</h1>
+        <p class="subtitle">A clear view of sales, order mix, and customer demand.</p>
+      </div>
+      <div class="load-group">
+        <span id="load-status" role="status">Looking for orders.csv…</span>
+        <input id="csv-file" type="file" accept=".csv,text/csv">
+        <button id="choose-file" class="primary" type="button">Choose CSV</button>
+      </div>
+    </header>
+
+    <section class="filters" aria-label="Dashboard filters">
+      <div class="filter date"><label for="from-date">From</label><input id="from-date" type="date"></div>
+      <div class="filter date"><label for="to-date">To</label><input id="to-date" type="date"></div>
+      <div class="filter"><label for="category-filter">Category</label><select id="category-filter"><option value="">All categories</option></select></div>
+      <div class="filter"><label for="status-filter">Order status</label><select id="status-filter"><option value="">All statuses</option></select></div>
+      <button id="reset-filters" class="reset" type="button">Reset filters</button>
+    </section>
+
+    <section class="grid kpis" aria-label="Key metrics">
+      <article class="kpi"><div class="kpi-label">Net order revenue</div><div class="kpi-value" id="revenue-kpi">—</div><div class="kpi-foot">After discounts, including tax and shipping</div></article>
+      <article class="kpi"><div class="kpi-label">Orders</div><div class="kpi-value" id="orders-kpi">—</div><div class="kpi-foot">Orders in the selected range</div></article>
+      <article class="kpi"><div class="kpi-label">Average order value</div><div class="kpi-value" id="average-kpi">—</div><div class="kpi-foot">Revenue divided by order count</div></article>
+      <article class="kpi"><div class="kpi-label">Unique customers</div><div class="kpi-value" id="customers-kpi">—</div><div class="kpi-foot" id="units-foot">Units sold: —</div></article>
+    </section>
+
+    <section class="grid charts">
+      <article class="panel">
+        <div class="panel-heading"><h2>Revenue over time</h2><span class="chart-note">Monthly order total</span></div>
+        <canvas id="revenue-chart" aria-label="Monthly revenue chart"></canvas>
+      </article>
+      <article class="panel">
+        <div class="panel-heading"><h2>Orders by status</h2><span class="chart-note">Share of selected orders</span></div>
+        <canvas id="status-chart" aria-label="Order status chart"></canvas>
+      </article>
+    </section>
+
+    <section class="grid lower">
+      <article class="panel">
+        <div class="panel-heading"><h2>Revenue by category</h2><span class="chart-note">Top categories</span></div>
+        <canvas id="category-chart" aria-label="Category revenue chart"></canvas>
+      </article>
+      <article class="panel">
+        <div class="panel-heading"><h2>Top shipping cities</h2><span class="chart-note">By revenue</span></div>
+        <canvas id="city-chart" aria-label="City revenue chart"></canvas>
+      </article>
+    </section>
+
+    <section class="panel table-panel">
+      <div class="table-heading">
+        <div><h2>Recent orders</h2><div class="chart-note">Latest 10 matching orders</div></div>
+        <input id="order-search" class="search" type="search" placeholder="Search ID, product, city…" aria-label="Search orders">
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Order</th><th>Date</th><th>Customer</th><th>Product</th><th>Category</th><th>Status</th><th>City</th><th style="text-align:right">Total</th></tr></thead>
+          <tbody id="orders-body"><tr><td class="empty" colspan="8">Load an orders CSV to see the dashboard.</td></tr></tbody>
+        </table>
+      </div>
+      <div class="footer">Synthetic sample data · Currency shown in USD · Sales totals include tax and shipping.</div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+      const required = ["order_id", "order_date", "customer_id", "product_name", "category", "quantity", "order_total", "order_status", "shipping_city"];
+      const colors = ["#55d6be", "#70a7ff", "#ffb86b", "#d596ff", "#ff7b88", "#9bd66f", "#65c7e8"];
+      let allOrders = [];
+      let filteredOrders = [];
+      const byId = (id) => document.getElementById(id);
+      const money = (value) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value);
+      const exactMoney = (value) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
+      const compactMoney = (value) => value >= 1000000 ? "$" + (value / 1000000).toFixed(1) + "m" : value >= 1000 ? "$" + (value / 1000).toFixed(0) + "k" : "$" + Math.round(value);
+      const number = (value) => new Intl.NumberFormat("en-US").format(value);
+
+      function parseCsv(text) {
+        const rows = [];
+        let row = [], field = "", quoted = false;
+        for (let i = 0; i < text.length; i++) {
+          const ch = text[i];
+          if (quoted) {
+            if (ch === '"' && text[i + 1] === '"') { field += '"'; i++; }
+            else if (ch === '"') quoted = false;
+            else field += ch;
+          } else if (ch === '"') quoted = true;
+          else if (ch === ",") { row.push(field); field = ""; }
+          else if (ch === "\n" || ch === "\r") {
+            if (ch === "\r" && text[i + 1] === "\n") i++;
+            row.push(field);
+            if (row.some((cell) => cell !== "")) rows.push(row);
+            row = [];
+            field = "";
+          } else field += ch;
+        }
+        row.push(field);
+        if (row.some((cell) => cell !== "")) rows.push(row);
+        if (rows.length < 2) throw new Error("The CSV is empty or has no order rows.");
+        const headers = rows[0].map((header, index) => (index === 0 ? header.replace(/^\uFEFF/, "") : header).trim());
+        const missing = required.filter((header) => !headers.includes(header));
+        if (missing.length) throw new Error("Missing required columns: " + missing.join(", "));
+        return rows.slice(1).map((cells, index) => {
+          const obj = {};
+          headers.forEach((header, column) => { obj[header] = (cells[column] || "").trim(); });
+          const total = Number(obj.order_total);
+          const quantity = Number(obj.quantity);
+          if (!obj.order_id || !/^\d{4}-\d{2}-\d{2}$/.test(obj.order_date) || !Number.isFinite(total) || !Number.isFinite(quantity)) {
+            throw new Error("Invalid order data on CSV row " + (index + 2) + ".");
+          }
+          obj.total = total;
+          obj.units = quantity;
+          return obj;
+        });
+      }
+
+      function setStatus(message, isError) {
+        const status = byId("load-status");
+        status.textContent = message;
+        status.style.color = isError ? "var(--red)" : "var(--muted)";
+      }
+
+      function loadOrders(text, source) {
+        try {
+          allOrders = parseCsv(text);
+          const dates = allOrders.map((order) => order.order_date).sort();
+          byId("from-date").min = dates[0];
+          byId("from-date").max = dates[dates.length - 1];
+          byId("to-date").min = dates[0];
+          byId("to-date").max = dates[dates.length - 1];
+          byId("from-date").value = dates[0];
+          byId("to-date").value = dates[dates.length - 1];
+          populateSelect("category-filter", "category", "All categories");
+          populateSelect("status-filter", "order_status", "All statuses");
+          byId("record-count").textContent = number(allOrders.length) + " order records";
+          setStatus("Loaded " + source, false);
+          updateDashboard();
+        } catch (error) {
+          allOrders = [];
+          filteredOrders = [];
+          byId("record-count").textContent = "No data loaded";
+          setStatus(error.message, true);
+          drawEmptyCharts();
+          renderTable([]);
+        }
+      }
+
+      function populateSelect(id, key, label) {
+        const select = byId(id);
+        select.replaceChildren(new Option(label, ""));
+        [...new Set(allOrders.map((order) => order[key]).filter(Boolean))].sort().forEach((value) => select.add(new Option(value, value)));
+      }
+
+      function updateDashboard() {
+        const from = byId("from-date").value;
+        const to = byId("to-date").value;
+        const category = byId("category-filter").value;
+        const status = byId("status-filter").value;
+        filteredOrders = allOrders.filter((order) =>
+          (!from || order.order_date >= from) &&
+          (!to || order.order_date <= to) &&
+          (!category || order.category === category) &&
+          (!status || order.order_status === status)
+        );
+        renderMetrics();
+        drawCharts();
+        renderTable(filteredOrders);
+      }
+
+      function renderMetrics() {
+        const revenue = filteredOrders.reduce((sum, order) => sum + order.total, 0);
+        const customers = new Set(filteredOrders.map((order) => order.customer_id).filter(Boolean));
+        const units = filteredOrders.reduce((sum, order) => sum + order.units, 0);
+        byId("revenue-kpi").textContent = exactMoney(revenue);
+        byId("orders-kpi").textContent = number(filteredOrders.length);
+        byId("average-kpi").textContent = exactMoney(filteredOrders.length ? revenue / filteredOrders.length : 0);
+        byId("customers-kpi").textContent = number(customers.size);
+        byId("units-foot").textContent = "Units sold: " + number(units);
+      }
+
+      function canvasContext(id) {
+        const canvas = byId(id);
+        const rect = canvas.getBoundingClientRect();
+        const ratio = window.devicePixelRatio || 1;
+        canvas.width = Math.max(1, Math.round(rect.width * ratio));
+        canvas.height = Math.max(1, Math.round(rect.height * ratio));
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        ctx.clearRect(0, 0, rect.width, rect.height);
+        ctx.font = "11px Segoe UI, system-ui, sans-serif";
+        ctx.fillStyle = "#91a2ba";
+        return { ctx, width: rect.width, height: rect.height };
+      }
+
+      function drawRevenue() {
+        const { ctx, width, height } = canvasContext("revenue-chart");
+        if (!filteredOrders.length) return drawNoData(ctx, width, height);
+        const monthly = new Map();
+        filteredOrders.forEach((order) => {
+          const key = order.order_date.slice(0, 7);
+          monthly.set(key, (monthly.get(key) || 0) + order.total);
+        });
+        const values = [...monthly.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+        const pad = { left: 52, right: 15, top: 20, bottom: 34 };
+        const chartWidth = Math.max(1, width - pad.left - pad.right);
+        const chartHeight = Math.max(1, height - pad.top - pad.bottom);
+        const max = Math.max(...values.map((entry) => entry[1]), 1) * 1.12;
+        ctx.strokeStyle = "#26364e";
+        ctx.fillStyle = "#91a2ba";
+        ctx.lineWidth = 1;
+        for (let tick = 0; tick <= 4; tick++) {
+          const y = pad.top + chartHeight * tick / 4;
+          ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(width - pad.right, y); ctx.stroke();
+          ctx.textAlign = "right";
+          ctx.fillText(compactMoney(max * (1 - tick / 4)), pad.left - 9, y + 4);
+        }
+        const pointX = (index) => pad.left + (values.length === 1 ? chartWidth / 2 : chartWidth * index / (values.length - 1));
+        const pointY = (value) => pad.top + chartHeight * (1 - value / max);
+        ctx.beginPath();
+        values.forEach((entry, index) => index ? ctx.lineTo(pointX(index), pointY(entry[1])) : ctx.moveTo(pointX(index), pointY(entry[1])));
+        ctx.lineTo(pointX(values.length - 1), pad.top + chartHeight);
+        ctx.lineTo(pointX(0), pad.top + chartHeight);
+        ctx.closePath();
+        const gradient = ctx.createLinearGradient(0, pad.top, 0, pad.top + chartHeight);
+        gradient.addColorStop(0, "rgba(85, 214, 190, .28)");
+        gradient.addColorStop(1, "rgba(85, 214, 190, 0)");
+        ctx.fillStyle = gradient;
+        ctx.fill();
+        ctx.beginPath();
+        values.forEach((entry, index) => index ? ctx.lineTo(pointX(index), pointY(entry[1])) : ctx.moveTo(pointX(index), pointY(entry[1])));
+        ctx.strokeStyle = "#55d6be";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.fillStyle = "#55d6be";
+        values.forEach((entry, index) => {
+          ctx.beginPath(); ctx.arc(pointX(index), pointY(entry[1]), 3, 0, Math.PI * 2); ctx.fill();
+        });
+        const step = Math.max(1, Math.ceil(values.length / 7));
+        ctx.fillStyle = "#91a2ba";
+        ctx.textAlign = "center";
+        values.forEach((entry, index) => {
+          if (index % step === 0 || index === values.length - 1) {
+            const date = new Date(entry[0] + "-02T00:00:00");
+            ctx.fillText(new Intl.DateTimeFormat("en-US", { month: "short", year: "2-digit" }).format(date), pointX(index), height - 10);
+          }
+        });
+      }
+
+      function drawStatus() {
+        const { ctx, width, height } = canvasContext("status-chart");
+        if (!filteredOrders.length) return drawNoData(ctx, width, height);
+        const counts = new Map();
+        filteredOrders.forEach((order) => counts.set(order.order_status || "Unknown", (counts.get(order.order_status || "Unknown") || 0) + 1));
+        const items = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+        const cx = Math.min(width * .36, 112);
+        const cy = height / 2;
+        const radius = Math.min(87, height * .32, width * .28);
+        let angle = -Math.PI / 2;
+        items.forEach((entry, index) => {
+          const end = angle + entry[1] / filteredOrders.length * Math.PI * 2;
+          ctx.beginPath(); ctx.arc(cx, cy, radius, angle, end); ctx.arc(cx, cy, radius * .62, end, angle, true); ctx.closePath();
+          ctx.fillStyle = colors[index % colors.length]; ctx.fill();
+          angle = end;
+        });
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#edf4ff";
+        ctx.font = "700 20px Segoe UI, system-ui, sans-serif";
+        ctx.fillText(number(filteredOrders.length), cx, cy + 2);
+        ctx.font = "10px Segoe UI, system-ui, sans-serif";
+        ctx.fillStyle = "#91a2ba";
+        ctx.fillText("orders", cx, cy + 19);
+        const legendX = Math.min(width * .66, cx + radius + 24);
+        const lineHeight = 24;
+        const legendStart = cy - (items.length * lineHeight) / 2;
+        ctx.textAlign = "left";
+        items.forEach((entry, index) => {
+          const y = legendStart + index * lineHeight;
+          ctx.fillStyle = colors[index % colors.length];
+          ctx.beginPath(); ctx.arc(legendX, y + 4, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#d5e0ef";
+          ctx.font = "11px Segoe UI, system-ui, sans-serif";
+          ctx.fillText(entry[0], legendX + 11, y + 8, Math.max(35, width - legendX - 55));
+          ctx.fillStyle = "#91a2ba";
+          ctx.textAlign = "right";
+          ctx.fillText(Math.round(entry[1] / filteredOrders.length * 100) + "%", width - 8, y + 8);
+          ctx.textAlign = "left";
+        });
+      }
+
+      function drawBars(id, entries, valueFormatter) {
+        const { ctx, width, height } = canvasContext(id);
+        if (!entries.length) return drawNoData(ctx, width, height);
+        const left = Math.min(136, width * .4);
+        const right = 54;
+        const top = 7;
+        const rowHeight = (height - top - 4) / entries.length;
+        const max = Math.max(...entries.map((entry) => entry[1]), 1);
+        entries.forEach((entry, index) => {
+          const y = top + index * rowHeight;
+          const barY = y + rowHeight * .25;
+          const barHeight = Math.min(15, rowHeight * .5);
+          ctx.textAlign = "right";
+          ctx.fillStyle = "#b5c3d6";
+          ctx.fillText(entry[0].length > 20 ? entry[0].slice(0, 19) + "…" : entry[0], left - 10, barY + barHeight - 2);
+          ctx.fillStyle = "#20314a";
+          ctx.fillRect(left, barY, Math.max(1, width - left - right), barHeight);
+          ctx.fillStyle = colors[index % colors.length];
+          ctx.fillRect(left, barY, (width - left - right) * entry[1] / max, barHeight);
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#d5e0ef";
+          ctx.fillText(valueFormatter(entry[1]), width - right + 8, barY + barHeight - 2);
+        });
+      }
+
+      function drawCharts() {
+        drawRevenue();
+        drawStatus();
+        const categories = new Map();
+        const cities = new Map();
+        filteredOrders.forEach((order) => {
+          categories.set(order.category || "Unknown", (categories.get(order.category || "Unknown") || 0) + order.total);
+          cities.set(order.shipping_city || "Unknown", (cities.get(order.shipping_city || "Unknown") || 0) + order.total);
+        });
+        drawBars("category-chart", [...categories.entries()].sort((a, b) => b[1] - a[1]).slice(0, 7), compactMoney);
+        drawBars("city-chart", [...cities.entries()].sort((a, b) => b[1] - a[1]).slice(0, 7), compactMoney);
+      }
+
+      function drawNoData(ctx, width, height) {
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#91a2ba";
+        ctx.fillText("No orders match these filters", width / 2, height / 2);
+      }
+
+      function drawEmptyCharts() {
+        ["revenue-chart", "status-chart", "category-chart", "city-chart"].forEach((id) => {
+          const { ctx, width, height } = canvasContext(id);
+          drawNoData(ctx, width, height);
+        });
+      }
+
+      function renderTable(orders) {
+        const body = byId("orders-body");
+        body.replaceChildren();
+        const search = byId("order-search").value.trim().toLowerCase();
+        const matchingOrders = orders.filter((order) =>
+          !search || [order.order_id, order.customer_id, order.product_name, order.shipping_city].some((value) => (value || "").toLowerCase().includes(search))
+        );
+        if (!matchingOrders.length) {
+          const tr = document.createElement("tr");
+          const td = document.createElement("td");
+          td.className = "empty";
+          td.colSpan = 8;
+          td.textContent = allOrders.length ? (search ? "No orders match this search." : "No orders match these filters.") : "Load an orders CSV to see the dashboard.";
+          tr.appendChild(td);
+          body.appendChild(tr);
+          return;
+        }
+        [...matchingOrders].sort((a, b) => b.order_date.localeCompare(a.order_date) || b.order_id.localeCompare(a.order_id)).slice(0, 10).forEach((order) => {
+          const tr = document.createElement("tr");
+          const values = [order.order_id, order.order_date, order.customer_id || "—", order.product_name, order.category, order.order_status, order.shipping_city];
+          values.forEach((value, index) => {
+            const td = document.createElement("td");
+            if (index === 5) {
+              const pill = document.createElement("span");
+              pill.className = "status-pill";
+              pill.textContent = value || "Unknown";
+              td.appendChild(pill);
+            } else td.textContent = value;
+            tr.appendChild(td);
+          });
+          const total = document.createElement("td");
+          total.className = "amount";
+          total.textContent = exactMoney(order.total);
+          tr.appendChild(total);
+          body.appendChild(tr);
+        });
+      }
+
+      ["from-date", "to-date", "category-filter", "status-filter"].forEach((id) => byId(id).addEventListener("change", updateDashboard));
+      byId("order-search").addEventListener("input", () => renderTable(filteredOrders));
+      byId("reset-filters").addEventListener("click", () => {
+        if (!allOrders.length) return;
+        const dates = allOrders.map((order) => order.order_date).sort();
+        byId("from-date").value = dates[0];
+        byId("to-date").value = dates[dates.length - 1];
+        byId("category-filter").value = "";
+        byId("status-filter").value = "";
+        byId("order-search").value = "";
+        updateDashboard();
+      });
+      byId("choose-file").addEventListener("click", () => byId("csv-file").click());
+      byId("csv-file").addEventListener("change", (event) => {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => loadOrders(String(reader.result || ""), file.name);
+        reader.onerror = () => setStatus("Could not read the selected file.", true);
+        reader.readAsText(file);
+      });
+      window.addEventListener("resize", () => { if (allOrders.length) drawCharts(); });
+      fetch("orders.csv").then((response) => {
+        if (!response.ok) throw new Error("orders.csv not found");
+        return response.text();
+      }).then((text) => loadOrders(text, "orders.csv")).catch(() => {
+        setStatus("Choose orders.csv to load data", false);
+        drawEmptyCharts();
+      });
+    })();
+  </script>
+</body>
+</html>
